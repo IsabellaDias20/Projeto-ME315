@@ -150,10 +150,9 @@ tela_acesso <- div(class = "acesso", div(class = "cartao",
                                                               actionButton("entrar", "Entrar", class = "btn-primary")),
                                                      tabPanel("Criar conta", br(),
                                                               textInput("c_nome", "Nome completo"),
-                                                              textInput("c_email", "E-mail institucional (@unicamp.br)"),
+                                                              textInput("c_email", "E-mail institucional (@dac.unicamp.br)"),
                                                               passwordInput("c_senha", "Senha (mínimo 8 caracteres)"),
                                                               passwordInput("c_senha2", "Confirmar senha"),
-                                                              passwordInput("c_codigo", "Código do departamento"),
                                                               actionButton("criar", "Criar conta", class = "btn-primary")))))
 
 # Tela principal (depois do login)
