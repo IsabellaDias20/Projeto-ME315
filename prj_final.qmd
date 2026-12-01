@@ -1,0 +1,44 @@
+---
+title: "prj_final"
+format: html
+---
+
+
+```{r}
+rsconnect::setAccountInfo(name='patfww-rafael-padovani0da0cruz',
+			  token='4EB1C9B4FFEA2C3B3DBADA86B91940A4',
+			  secret='kIWNXBoK1tA95DN3Nmt8tHvHAz+c/gmnT5acUAZx')
+```
+
+
+```{r}
+library(tidyverse)
+library(rsconnect)
+    rsconnect::deployApp('path/to/your/app')
+```
+
+
+```{r}
+url <- "https://raw.githubusercontent.com/ikashnitsky/sjrdata/master/data/sjr_journals.rda"
+download.file(url, destfile = "sjr_journals.rda")
+load("sjr_journals.rda")
+```
+
+
+
+```{r}
+str(sjr_journals)
+
+```
+```{r}
+sjr_journals <- sjr_journals |> 
+  filter((type == "journal") & (year >= 2018))
+```
+
+```{r}
+str(sjr_journals)
+```
+```{r}
+head(sjr_journals)
+```
+
