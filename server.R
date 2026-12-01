@@ -3,7 +3,7 @@ library(shiny)
 library(DBI)
 library(DT)
 library(sodium)
-library(duckdb)
+library(RSQLite)
 
 source("ui.R", local = TRUE)
 
@@ -22,7 +22,7 @@ con <- dbConnect(RSQLite::SQLite(), "sjr_app.sqlite")
 
 onStop(function() {
   dbDisconnect(usr)
-  dbDisconnect(con, shutdown = TRUE)
+  dbDisconnect(con)
 })
 
 # Código do departamento
@@ -46,40 +46,37 @@ ler_lattes <- function(arquivo) {
 # Período de análise - Pessoa 4
 periodo_analise <- function(con, data_solicitacao, parentalidade,
                             dias_licenca_medica, docencia_pcd) {
-  dbGetQuery(con,
-             "WITH ENTRADA AS
-    (SELECT CAST(? AS DATE) DATA_SOLICITACAO,
-     CAST(? AS INTEGER) PARENTALIDADE,
-     CAST(? AS INTEGER) DIAS_LICENCA_MEDICA,
-     CAST(? AS INTEGER) DOCENCIA_PCD),
 
-    EXT AS
-    (SELECT E.DATA_SOLICITACAO,
-     E.DIAS_LICENCA_MEDICA EXT_MEDICA_DIAS,
-     48 MESES_BASE,
-     CASE WHEN E.PARENTALIDADE = 1 THEN 24 ELSE 0 END EXT_PARENTAL_MESES,
-     CASE WHEN E.DOCENCIA_PCD = 1 THEN 12 ELSE 0 END EXT_DC_PCD_MESES
-     FROM ENTRADA E),
+  data <- as.Date(data_solicitacao)
+  meses <- 48 + ifelse(as.integer(parentalidade) == 1, 24, 0) +
+    ifelse(as.integer(docencia_pcd) == 1, 12, 0)
 
-    TOTAL AS
-    (SELECT X.*, X.MESES_BASE + X.EXT_PARENTAL_MESES +
-     X.EXT_DC_PCD_MESES MESES_TOTAL FROM EXT X),
+  ano <- as.integer(format(data, "%Y"))
+  mes <- as.integer(format(data, "%m"))
+  dia <- as.integer(format(data, "%d"))
 
-    INI AS
-    (SELECT T.*,
-     CAST(T.DATA_SOLICITACAO - TO_MONTHS(T.MESES_TOTAL)
-     - TO_DAYS(T.EXT_MEDICA_DIAS) AS DATE) DATA_INICIO_ANALISE
-     FROM TOTAL T)
+  alvo <- ano * 12 + mes - 1 - meses
+  ano_ini <- alvo %/% 12
+  mes_ini <- alvo %% 12 + 1
 
-    SELECT I.DATA_SOLICITACAO, I.EXT_PARENTAL_MESES,
-    I.EXT_DC_PCD_MESES, I.EXT_MEDICA_DIAS, I.MESES_TOTAL,
-    I.DATA_INICIO_ANALISE, YEAR(I.DATA_INICIO_ANALISE) ANO_INICIO,
-    YEAR(I.DATA_SOLICITACAO) - 1 ANO_FIM
-    FROM INI I",
-             params = list(as.character(as.Date(data_solicitacao)),
-                           as.integer(parentalidade),
-                           as.integer(dias_licenca_medica),
-                           as.integer(docencia_pcd)))
+  inicio_mes <- as.Date(sprintf("%04d-%02d-01", ano_ini, mes_ini))
+  proximo_mes <- seq(inicio_mes, by = "month", length.out = 2)[2]
+  dia <- min(dia, as.integer(proximo_mes - inicio_mes))
+
+  data_inicio <- as.Date(sprintf(
+    "%04d-%02d-%02d", ano_ini, mes_ini, dia
+  )) - as.integer(dias_licenca_medica)
+
+  data.frame(
+    DATA_SOLICITACAO = data,
+    EXT_PARENTAL_MESES = ifelse(as.integer(parentalidade) == 1, 24, 0),
+    EXT_DC_PCD_MESES = ifelse(as.integer(docencia_pcd) == 1, 12, 0),
+    EXT_MEDICA_DIAS = as.integer(dias_licenca_medica),
+    MESES_TOTAL = meses,
+    DATA_INICIO_ANALISE = data_inicio,
+    ANO_INICIO = as.integer(format(data_inicio, "%Y")),
+    ANO_FIM = ano - 1
+  )
 }
 
 # Consulta dos percentis - Pessoa 4
