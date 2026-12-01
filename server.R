@@ -9,6 +9,15 @@ source("ui.R", local = TRUE)
 
 # Conexão com os bancos
 usr <- dbConnect(RSQLite::SQLite(), "usuarios.sqlite")
+dbExecute(usr, "
+  CREATE TABLE IF NOT EXISTS usuario (
+    email TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    admin INTEGER NOT NULL DEFAULT 0,
+    criado_em TEXT NOT NULL
+  )
+")
 con <- dbConnect(duckdb(), "scimago_sql.duckdb")
 
 onStop(function() {
