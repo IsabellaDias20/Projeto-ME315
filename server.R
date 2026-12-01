@@ -139,10 +139,9 @@ server <- function(input, output, session) {
                               params = list(email))) > 0
     
     erro <- if (!nzchar(nome)) "Informe seu nome."
-    else if (!email_ok(email)) "Use seu e-mail institucional (@unicamp.br)."
+    else if (!email_ok(email)) "Use seu e-mail institucional (@dac.unicamp.br)."
     else if (nchar(senha) < 8) "A senha precisa ter pelo menos 8 caracteres."
     else if (senha != input$c_senha2) "As senhas não coincidem."
-    else if (!identical(input$c_codigo, codigo_depto)) "Código do departamento incorreto."
     else if (existe) "Este e-mail já está cadastrado."
     else NULL
     
