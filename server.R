@@ -18,7 +18,7 @@ dbExecute(usr, "
     criado_em TEXT NOT NULL
   )
 ")
-con <- dbConnect(duckdb(), "scimago_sql.duckdb")
+con <- dbConnect(RSQLite::SQLite(), "sjr_app.sqlite")
 
 onStop(function() {
   dbDisconnect(usr)
@@ -85,18 +85,19 @@ periodo_analise <- function(con, data_solicitacao, parentalidade,
 # Consulta dos percentis - Pessoa 4
 pi_no_periodo <- function(con, issn, ano_inicio, ano_fim) {
   dbGetQuery(con, "
-    SELECT P.SOURCEID, E.TITLE, MAX(P.PERCENTIL) P_I,
-           CASE WHEN MAX(P.PERCENTIL) >= 0.25 THEN 1 ELSE 0 END CONTA,
-           CASE WHEN MAX(P.PERCENTIL) >= 0.25 THEN MAX(P.PERCENTIL) ELSE 0 END P_I_COMPUTADO
-    FROM PERIODICO_CATEGORIA_ANO P
-    INNER JOIN PERIODICOS E ON P.SOURCEID = E.SOURCEID
-    WHERE P.SOURCEID IN (
-      SELECT SOURCEID FROM PERIODICO_ISSN WHERE ISSN = ?
+    SELECT P.sourceid, E.titulo, MAX(P.percentil) AS P_I,
+           CASE WHEN MAX(P.percentil) >= 0.25 THEN 1 ELSE 0 END AS CONTA,
+           CASE WHEN MAX(P.percentil) >= 0.25 THEN MAX(P.percentil) ELSE 0 END AS P_I_COMPUTADO
+    FROM percentil_periodico_ano P
+    INNER JOIN periodico E ON P.sourceid = E.sourceid
+    WHERE P.sourceid IN (
+      SELECT sourceid FROM periodico_issn WHERE issn = ?
     )
-    AND P.YEAR BETWEEN ? AND ?
-    AND P.PERCENTIL IS NOT NULL
-    GROUP BY P.SOURCEID, E.TITLE",
-             params = list(issn, as.integer(ano_inicio), as.integer(ano_fim)))
+    AND P.year BETWEEN ? AND ?
+    AND P.percentil IS NOT NULL
+    GROUP BY P.sourceid, E.titulo",
+    params = list(issn, as.integer(ano_inicio), as.integer(ano_fim))
+  )
 }
 
 # Criação da interface pessoa 5
