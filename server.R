@@ -30,7 +30,7 @@ codigo_depto <- Sys.getenv("APP_CODIGO", unset = "2")
 
 # Verificar e-mail
 email_ok <- function(x) {
-  grepl("^[A-Za-z0-9._%+-]+@unicamp\\.br$", x)
+  grepl("^[A-Za-z0-9._%+-]+@dac.unicamp\\.br$", x)
 }
 
 # Leitura do Lattes - Pessoa 2
