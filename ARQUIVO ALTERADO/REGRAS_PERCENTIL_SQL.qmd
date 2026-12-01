@@ -1,0 +1,398 @@
+---
+title: "ME315 - Credenciamento docente PPGE"
+subtitle: "Pessoas 3 e 4 - Percentis e regras de avaliação"
+format:
+  html:
+    toc: true
+    code-fold: true
+    code-summary: "Ver código"
+execute:
+  message: false
+editor: source
+---
+
+## 1. Base de dados
+
+A base SCImago é a mesma utilizada no projeto. O R é usado para carregar os dados e conectar ao SQLite. Os tratamentos e cálculos são feitos em SQL.
+
+```{r}
+library(DBI)
+library(RSQLite)
+
+url <- "https://raw.githubusercontent.com/ikashnitsky/sjrdata/master/data/sjr_journals.rda"
+if (!file.exists("sjr_journals.rda")) {
+  download.file(url, "sjr_journals.rda", mode = "wb")
+}
+load("sjr_journals.rda")
+
+# Valores de SJR inválidos devem ficar ausentes, não virar zero.
+names(sjr_journals) <- toupper(names(sjr_journals))
+sjr_journals$SJR <- as.numeric(sub(",", ".", as.character(sjr_journals$SJR), fixed = TRUE))
+con <- dbConnect(SQLite(), "credenciamento.sqlite")
+dbWriteTable(con, "SJR_JOURNALS", as.data.frame(sjr_journals), overwrite = TRUE)
+```
+
+## 2. Tratamento da base
+
+Mantemos todos os anos disponíveis, pois o período pode ser ampliado pelo Artigo Y.
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PI_PERIODICO
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PERIODO_AVALIACAO
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PARAMETROS
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS ARTIGOS_INDICADOS
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PERIODICO_CATEGORIA_ANO
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PERIODICO_ISSN
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS PERIODICOS
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS CATEGORIA_ANO
+```
+
+```{sql connection=con}
+#| include: false
+DROP TABLE IF EXISTS BASE_REVISTAS
+```
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE BASE_REVISTAS AS
+SELECT DISTINCT SOURCEID, CAST(YEAR AS INTEGER) YEAR,
+       REPLACE(TITLE, '&amp;', '&') TITLE, ISSN, CATEGORIES, SJR
+FROM SJR_JOURNALS
+WHERE LOWER(TRIM(TYPE)) = 'journal'
+  AND SOURCEID IS NOT NULL AND YEAR IS NOT NULL
+```
+
+```{sql connection=con}
+#| output: false
+CREATE UNIQUE INDEX IDX_BASE ON BASE_REVISTAS(SOURCEID, YEAR)
+```
+
+```{sql connection=con}
+SELECT YEAR, COUNT(*) N
+FROM BASE_REVISTAS
+GROUP BY YEAR
+ORDER BY YEAR
+```
+
+## 3. Categorias e ISSNs
+
+Uma revista pode pertencer a várias categorias. A consulta recursiva separa o texto a cada ponto e vírgula, até não restar nenhuma categoria. O quartil é retirado do nome e mantido em outra coluna.
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE CATEGORIA_ANO AS
+WITH RECURSIVE PARTES AS
+(
+  SELECT SOURCEID, YEAR, SJR, '' SEG,
+         REPLACE(COALESCE(CATEGORIES, ''), '&amp;', '&') || ';' RESTO
+  FROM BASE_REVISTAS
+  UNION ALL
+  SELECT SOURCEID, YEAR, SJR,
+         TRIM(SUBSTR(RESTO, 1, INSTR(RESTO, ';') - 1)),
+         SUBSTR(RESTO, INSTR(RESTO, ';') + 1)
+  FROM PARTES
+  WHERE RESTO <> ''
+), CAT AS
+(
+  SELECT SOURCEID, YEAR, SJR,
+         CASE WHEN SUBSTR(SEG, -4) IN ('(Q1)', '(Q2)', '(Q3)', '(Q4)')
+              THEN SUBSTR(SEG, -3, 2) END QUARTIL,
+         CASE WHEN SUBSTR(SEG, -4) IN ('(Q1)', '(Q2)', '(Q3)', '(Q4)')
+              THEN TRIM(SUBSTR(SEG, 1, LENGTH(SEG) - 4))
+              ELSE SEG END CATEGORIA
+  FROM PARTES
+  WHERE SEG <> ''
+)
+SELECT SOURCEID, YEAR, SJR, REPLACE(CATEGORIA, '&amp;', '&') CATEGORIA,
+       MIN(QUARTIL) QUARTIL
+FROM CAT
+WHERE CATEGORIA <> ''
+GROUP BY SOURCEID, YEAR, SJR, REPLACE(CATEGORIA, '&amp;', '&')
+```
+
+O ISSN identifica o periódico. Retiramos espaços e hífens e completamos zeros à esquerda quando necessário, seguindo o tratamento do arquivo original. Mantemos o ano para não misturar registros históricos.
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PERIODICO_ISSN AS
+WITH RECURSIVE PARTES AS
+(
+  SELECT SOURCEID, YEAR, '' SEG,
+         REPLACE(COALESCE(ISSN, ''), ';', ',') || ',' RESTO
+  FROM BASE_REVISTAS
+  UNION ALL
+  SELECT SOURCEID, YEAR,
+         UPPER(REPLACE(REPLACE(SUBSTR(RESTO, 1, INSTR(RESTO, ',') - 1), ' ', ''), '-', '')),
+         SUBSTR(RESTO, INSTR(RESTO, ',') + 1)
+  FROM PARTES
+  WHERE RESTO <> ''
+), ISSNS AS
+(
+  SELECT SOURCEID, YEAR,
+         SUBSTR('00000000', 1, 8 - LENGTH(SEG)) || SEG ISSN
+  FROM PARTES
+  WHERE LENGTH(SEG) BETWEEN 1 AND 8
+)
+SELECT DISTINCT SOURCEID, YEAR, ISSN
+FROM ISSNS
+WHERE SUBSTR(ISSN, 1, 7) NOT GLOB '*[^0-9]*'
+  AND SUBSTR(ISSN, 8, 1) GLOB '[0-9X]'
+```
+
+```{sql connection=con}
+#| output: false
+CREATE INDEX IDX_ISSN ON PERIODICO_ISSN(ISSN, YEAR)
+```
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PERIODICOS AS
+SELECT B.SOURCEID, B.TITLE
+FROM BASE_REVISTAS B INNER JOIN
+     (SELECT SOURCEID, MAX(YEAR) YEAR
+      FROM BASE_REVISTAS GROUP BY SOURCEID) U
+ON B.SOURCEID = U.SOURCEID AND B.YEAR = U.YEAR
+```
+
+## 4. Padronização das notas
+
+O percentil é calculado dentro de cada categoria e ano:
+
+$$P = \frac{N-r}{N-1}$$
+
+$N$ é o número de revistas com SJR válido e $r$ é a posição no ranking decrescente. A posição é 1 mais a quantidade de revistas com SJR maior. Em caso de empate, as revistas têm a mesma posição. Quando $N=1$, o percentil fica indefinido. 
+
+
+```{sql connection=con}
+#| output: false
+CREATE INDEX IDX_CATEGORIA ON CATEGORIA_ANO(CATEGORIA, YEAR, SJR)
+```
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PERIODICO_CATEGORIA_ANO AS
+WITH TCAT AS
+(
+  SELECT CATEGORIA, YEAR, COUNT(SJR) NCAT
+  FROM CATEGORIA_ANO
+  GROUP BY CATEGORIA, YEAR
+), TPOS AS
+(
+  SELECT X.SOURCEID, X.YEAR, X.CATEGORIA, X.QUARTIL, X.SJR, T.NCAT,
+         1 + (SELECT COUNT(*)
+              FROM CATEGORIA_ANO Y
+              WHERE Y.CATEGORIA = X.CATEGORIA
+                AND Y.YEAR = X.YEAR AND Y.SJR > X.SJR) POSICAO
+  FROM CATEGORIA_ANO X INNER JOIN TCAT T
+       ON X.CATEGORIA = T.CATEGORIA AND X.YEAR = T.YEAR
+  WHERE X.SJR IS NOT NULL
+)
+SELECT *, CASE WHEN NCAT > 1
+               THEN (NCAT - POSICAO) / (NCAT - 1.0)
+          END PERCENTIL
+FROM TPOS
+```
+
+```{sql connection=con}
+#| output: false
+CREATE INDEX IDX_PERCENTIL ON PERIODICO_CATEGORIA_ANO(SOURCEID, YEAR)
+```
+
+```{sql connection=con}
+SELECT MIN(PERCENTIL) MINIMO, MAX(PERCENTIL) MAXIMO
+FROM PERIODICO_CATEGORIA_ANO
+```
+
+## 5. Período de avaliação - Artigo Y
+
+Os parâmetros abaixo representam uma solicitação em 2026 sem ampliação. Altere os valores conforme a situação do docente: 1 indica condição presente e 0 indica ausente. A licença médica é informada em dias.
+
+Adotamos os quatro anos civis completos anteriores à solicitação. Parentalidade acrescenta 24 meses; PcD/cuidados especiais acrescentam 12 meses, respeitando o limite de cinco anos do case. Por segurança, combinações de condições exigem revisão manual, pois o case não define sua acumulação.
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PARAMETROS (
+  ANO_SOLICITACAO INTEGER NOT NULL CHECK(ANO_SOLICITACAO BETWEEN 1900 AND 9999),
+  PARENTALIDADE INTEGER NOT NULL CHECK(PARENTALIDADE IN (0,1)),
+  DIAS_MEDICA INTEGER NOT NULL CHECK(DIAS_MEDICA >= 0),
+  PCD INTEGER NOT NULL CHECK(PCD IN (0,1)),
+  CHECK(PARENTALIDADE + (DIAS_MEDICA > 0) + PCD <= 1)
+)
+```
+
+```{sql connection=con}
+#| output: false
+INSERT INTO PARAMETROS VALUES (2026, 0, 0, 0)
+```
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PERIODO_AVALIACAO AS
+WITH DATAS AS
+(
+  SELECT DATE(ANO_SOLICITACAO || '-01-01', '-1 day') DATA_FIM,
+         DATE(ANO_SOLICITACAO || '-01-01',
+              '-' || (48 + 24*PARENTALIDADE + 12*PCD) || ' months',
+              '-' || DIAS_MEDICA || ' days') DATA_INICIO
+  FROM PARAMETROS
+)
+SELECT *, CAST(STRFTIME('%Y', DATA_INICIO) AS INTEGER) ANO_INICIO,
+          CAST(STRFTIME('%Y', DATA_FIM) AS INTEGER) ANO_FIM
+FROM DATAS
+```
+
+```{sql connection=con}
+SELECT * FROM PERIODO_AVALIACAO
+```
+
+A avaliação não deve prosseguir se faltarem anos na base. Para uma janela parcial, utiliza-se o ranking anual, mas a data do artigo precisa ser conferida. Adotamos a janela ampliada também para os percentis, interpretação a confirmar.
+
+```{sql connection=con}
+WITH RECURSIVE ANOS(ANO) AS
+(
+  SELECT ANO_INICIO FROM PERIODO_AVALIACAO
+  UNION ALL
+  SELECT ANO + 1 FROM ANOS, PERIODO_AVALIACAO WHERE ANO < ANO_FIM
+)
+SELECT ANO ANO_SEM_DADOS
+FROM ANOS
+WHERE ANO NOT IN (SELECT DISTINCT YEAR FROM BASE_REVISTAS)
+```
+
+```{r}
+# Interrompe a avaliação se a janela estiver incompleta.
+periodo <- dbGetQuery(con, "SELECT * FROM PERIODO_AVALIACAO")
+anos <- dbGetQuery(con, "SELECT DISTINCT YEAR FROM BASE_REVISTAS")$YEAR
+if (!all(seq(periodo$ANO_INICIO, periodo$ANO_FIM) %in% anos)) {
+  stop("A base não contém todos os anos do período solicitado.")
+}
+```
+
+## 6. Maior percentil de cada periódico - Artigo X
+
+O valor de $p_i$ é o maior percentil entre todas as categorias e anos da janela. O CASE representa a função indicadora da fórmula do professor.
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE PI_PERIODICO AS
+WITH MAXIMO AS
+(
+  SELECT P.SOURCEID, MAX(P.PERCENTIL) P_I
+  FROM PERIODICO_CATEGORIA_ANO P, PERIODO_AVALIACAO A
+  WHERE P.YEAR BETWEEN A.ANO_INICIO AND A.ANO_FIM
+  GROUP BY P.SOURCEID
+)
+SELECT E.SOURCEID, E.TITLE, M.P_I,
+       CASE WHEN M.P_I >= 0.25 THEN M.P_I ELSE 0 END P_I_COMPUTADO
+FROM PERIODICOS E LEFT JOIN MAXIMO M ON E.SOURCEID = M.SOURCEID
+```
+
+```{sql connection=con}
+SELECT P.SOURCEID, P.TITLE, P.P_I, P.P_I_COMPUTADO
+FROM PI_PERIODICO P
+WHERE P.SOURCEID IN
+      (SELECT SOURCEID FROM PERIODICO_ISSN WHERE ISSN = '00079235')
+ORDER BY P.P_I DESC
+```
+
+## 7. Pontuação do docente
+
+A tabela abaixo é a entrada para os artigos indicados. Na aplicação, ela será preenchida a partir do Lattes, após conferência de identidade, data, ISSN e duplicidades. Por enquanto fica vazia: não há currículo real neste arquivo. O identificador do artigo deve ser único. A data deve ser conferida antes da inserção, especialmente no primeiro ano parcial.
+
+```{sql connection=con}
+#| output: false
+CREATE TABLE ARTIGOS_INDICADOS (
+  ID_ARTIGO TEXT PRIMARY KEY NOT NULL,
+  TITULO TEXT NOT NULL,
+  ANO INTEGER NOT NULL,
+  SOURCEID TEXT NOT NULL
+)
+```
+
+```{sql connection=con}
+WITH NOTAS AS
+(
+  SELECT A.ID_ARTIGO, A.TITULO, A.ANO, P.P_I,
+         CASE WHEN P.P_I >= 0.25 THEN P.P_I ELSE 0 END NOTA,
+         CASE WHEN A.ANO NOT BETWEEN V.ANO_INICIO AND V.ANO_FIM
+                   OR P.P_I IS NULL THEN 1 ELSE 0 END REVISAR
+  FROM ARTIGOS_INDICADOS A
+       LEFT JOIN PI_PERIODICO P ON A.SOURCEID = CAST(P.SOURCEID AS TEXT)
+       CROSS JOIN PERIODO_AVALIACAO V
+)
+SELECT COUNT(*) N_ARTIGOS,
+       CASE WHEN COUNT(*) BETWEEN 1 AND 4 AND SUM(REVISAR) = 0
+            THEN SUM(NOTA) END PONTUACAO,
+       CASE WHEN COUNT(*) = 0 THEN 'Sem artigos indicados'
+            WHEN COUNT(*) > 4 THEN 'Indicar ate quatro artigos'
+            WHEN SUM(REVISAR) > 0 THEN 'Revisar artigos e periodo'
+            WHEN SUM(NOTA) >= 1.25 THEN 'Atende ao criterio'
+            ELSE 'Nao atende ao criterio' END RESULTADO
+FROM NOTAS
+```
+
+## 8. Consulta de revistas
+
+Exemplo de consulta por categoria. O maior percentil do periódico é calculado em todas as suas categorias, como exige o Artigo X. A categoria serve apenas para filtrar as revistas de interesse.
+
+```{sql connection=con}
+SELECT P.TITLE, P.P_I
+FROM PI_PERIODICO P
+WHERE P.P_I >= 0.25
+  AND P.SOURCEID IN
+      (SELECT C.SOURCEID
+       FROM CATEGORIA_ANO C, PERIODO_AVALIACAO A
+       WHERE C.CATEGORIA = 'Statistics and Probability'
+         AND C.YEAR BETWEEN A.ANO_INICIO AND A.ANO_FIM)
+ORDER BY P.P_I DESC, P.TITLE
+LIMIT 20
+```
+
+## 9. Conferência da regra
+
+Exemplo fictício: os percentis 0,75, 0,25, 0,25 e 0,20 devem resultar em 1,25. O último artigo não contribui para a soma.
+
+```{sql connection=con}
+WITH T(P_I) AS
+(
+  SELECT 0.75 UNION ALL SELECT 0.25
+  UNION ALL SELECT 0.25 UNION ALL SELECT 0.20
+)
+SELECT SUM(CASE WHEN P_I >= 0.25 THEN P_I ELSE 0 END) PONTUACAO
+FROM T
+```
+
+```{r}
+dbDisconnect(con)
+```
+
+

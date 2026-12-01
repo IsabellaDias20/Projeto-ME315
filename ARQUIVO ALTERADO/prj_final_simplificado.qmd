@@ -1,0 +1,26 @@
+---
+title: "ME315 - Base de dados SJR"
+format: html
+---
+
+## Base de dados
+
+Para o trabalho de credenciamento docente, utilizamos a base de periódicos do SCImago Journal Rank (SJR), disponível no repositório `sjrdata`.
+
+```{r}
+url <- "https://raw.githubusercontent.com/ikashnitsky/sjrdata/master/data/sjr_journals.rda"
+
+if (!file.exists("sjr_journals.rda")) {
+  download.file(url, destfile = "sjr_journals.rda", mode = "wb")
+}
+
+load("sjr_journals.rda")
+```
+
+## Período disponível
+
+```{r}
+range(sjr_journals$year, na.rm = TRUE)
+```
+
+Mantivemos todos os anos da base, pois o período de avaliação pode ser ampliado conforme o Artigo Y. A seleção dos periódicos e o cálculo dos percentis são realizados no arquivo `REGRAS_PERCENTIL_REVISADO.qmd`, utilizando SQLite.
