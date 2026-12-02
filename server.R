@@ -22,7 +22,7 @@ dbExecute(usr, "
 ")
 
 # Banco com os percentis SJR 
-con <- dbConnect(SQLite(), "sjr_app_estudo.sqlite")
+con <- dbConnect(SQLite(), "sjr.sqlite")
 
 onStop(function() {
   dbDisconnect(usr)

@@ -11,7 +11,7 @@ editor: source
 library(DBI)
 library(RSQLite)
 
-con <- dbConnect(SQLite(), "sjr_app_estudo.sqlite")
+con <- dbConnect(SQLite(), "sjr.sqlite")
 ```
 
 ```{sql connection=con}

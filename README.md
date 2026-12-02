@@ -36,7 +36,7 @@ A aplicação está disponível em:
 1. Acesse a aplicação pelo navegador.
 2. Realize seu cadastro com o e-mail institucional permitido.
 3. Entre com suas credenciais.
-4. Envie seu currículo Lattes no formato aceito.
+4. Envie seu currículo Lattes (HTML salvo pelo navegador ou XML) ou informe até 4 artigos manualmente.
 5. Preencha as informações necessárias para definir o período de análise.
 6. Solicite o cálculo da pontuação.
 7. Consulte os resultados apresentados.
@@ -48,8 +48,8 @@ A aplicação está disponível em:
 | R | Processamento e análise dos dados |
 | Shiny | Desenvolvimento da interface web |
 | SQLite | Armazenamento e consulta de dados |
-| xml2 (R) | Leitura do currículo Lattes (XML) |
-| Python | Extrator alternativo do Lattes em HTML |
+| xml2 (R) | Leitura do currículo Lattes (HTML e XML) |
+| renv | Registro das versões dos pacotes R |
 | SJR | Fonte dos dados bibliométricos |
 
 ## Estrutura do repositório
@@ -60,9 +60,8 @@ Projeto-ME315/
 ├── README.md
 ├── server.R
 ├── ui.R
-├── lattes_scraper.py
-├── requirements.txt
-├── sjr_app_estudo.sqlite
+├── renv.lock
+├── sjr.sqlite
 ├── usuarios.sqlite
 │
 └── ENTREGA FINAL/
@@ -74,13 +73,13 @@ Projeto-ME315/
 
 | Arquivo | Descrição |
 |---|---|
-| `regras_percentil.qmd` | Download da base SJR, filtragem pela janela de análise declarada, cálculo dos percentis e geração do `sjr_app_estudo.sqlite`. |
+| `regras_percentil.qmd` | Download da base SJR, filtragem pela janela de análise declarada, cálculo dos percentis e geração do `sjr.sqlite`. |
 | `project.Rproj` | Organização do projeto no RStudio. |
-| `lattes_scraper.py` | Leitura do HTML em python. |
 | `ui.R` | Construção da interface da aplicação Shiny. |
-| `server.R` | Funcionamento da aplicação, integração dos dados e cálculo da pontuação. |
+| `server.R` | Leitura do Lattes (HTML ou XML), definição do período de análise e cálculo da pontuação. |
+| `sjr.sqlite` | Base com os periódicos, ISSNs e percentis SJR consultados pela aplicação. |
+| `usuarios.sqlite` | Cadastro dos usuários (senhas armazenadas com hash). |
 | `renv.lock` | Registro dos pacotes e versões utilizados no R. |
-| `requirements.txt` | Dependências utilizadas no código Python. |
 
 Os arquivos referentes à obtenção e ao tratamento da base de dados estão disponíveis na pasta `ENTREGA FINAL`.
 ## Observações
