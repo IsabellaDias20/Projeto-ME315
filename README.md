@@ -1,5 +1,5 @@
 # Projeto-ME315
-Sistema de avaliação da produção científica — Departamento de Estatística UNICAMP
+Sistema de avaliação credenciamento docente PPGE — Departamento de Estatística UNICAMP
 
 ## Informações acadêmicas
 Integrantes: 
@@ -13,7 +13,7 @@ Integrantes:
 
 Este projeto foi desenvolvido como parte da disciplina ME315, na Universidade Estadual de Campinas (UNICAMP).
 
-O objetivo é desenvolver uma aplicação interativa capaz de auxiliar na avaliação da produção científica de pesquisadores, utilizando informações extraídas de seus currículos Lattes e dados bibliométricos dos periódicos científicos.
+O objetivo é desenvolver uma aplicação interativa capaz de auxiliar na avaliação da produção científica de pesquisadores para credenciamento docente PPGE, utilizando informações extraídas de seus currículos Lattes e dados bibliométricos dos periódicos científicos.
 
 ## Funcionalidades
 
@@ -29,7 +29,7 @@ O objetivo é desenvolver uma aplicação interativa capaz de auxiliar na avalia
 
 A aplicação está disponível em:
 
-[ Acessar aplicação ](INSERIR_LINK_AQUI)
+[ Acessar aplicação ](https://01a23367-c41b-e3e3-b0cb-dd79b4bf722d.share.connect.posit.cloud/)
 
 ### Como utilizar
 
@@ -48,8 +48,8 @@ A aplicação está disponível em:
 | R | Processamento e análise dos dados |
 | Shiny | Desenvolvimento da interface web |
 | SQLite | Armazenamento e consulta de dados |
-| Python | Extração de informações do Lattes |
-| Beautiful Soup | Processamento de conteúdo HTML |
+| xml2 (R) | Leitura do currículo Lattes (HTML ou XML) |
+| Python | Extrator alternativo do Lattes em HTML (`lattes_scraper.py`, uso opcional) |
 | SJR | Fonte dos dados bibliométricos |
 
 ## Estrutura do repositório
@@ -62,22 +62,21 @@ Projeto-ME315/
 ├── ui.R
 ├── lattes_scraper.py
 ├── requirements.txt
-├── sjr_app.sqlite
+├── sjr_app_estudo.sqlite
 ├── usuarios.sqlite
 │
-└── documentacao/
-    ├── PERCENTIL ENTREGAR SQL.qmd
-    └── prj_final.qmd
+└── ENTREGA FINAL/
+    ├── regras_percentil.qmd
+    └── project.Rproj
 ```
 
 ##  Organização dos arquivos
 
 | Arquivo | Descrição |
 |---|---|
-| `prj_final_simplificado.qmd` | Obtenção e filtragem da base de dados SJR. |
-| `REGRAS_PERCENTIL_SQL_ME315.qmd` | Tratamento dos dados, cálculo dos percentis e aplicação das regras dos artigos X e Y. |
+| `regras_percentil.qmd` | Download da base SJR, filtragem pela janela de análise declarada, cálculo dos percentis e geração do `sjr_app_estudo.sqlite`. |
 | `project.Rproj` | Organização do projeto no RStudio. |
-| `lattes_scraper.py` | Extração das informações dos artigos publicados a partir do currículo Lattes em HTML. |
+| `lattes_scraper.py` | Extrator alternativo em Python (opcional); a aplicação lê o HTML diretamente em R. |
 | `ui.R` | Construção da interface da aplicação Shiny. |
 | `server.R` | Funcionamento da aplicação, integração dos dados e cálculo da pontuação. |
 | `renv.lock` | Registro dos pacotes e versões utilizados no R. |
@@ -92,12 +91,10 @@ Os arquivos referentes à obtenção e ao tratamento da base de dados estão dis
 
 ---
 
-
-
 Universidade Estadual de Campinas — UNICAMP
 
 ME315 — Banco de Dados — 2026
 
 **Instituição:** Universidade Estadual de Campinas (UNICAMP)  
 **Disciplina:** ME315  
-**Projeto:** Avaliação da Produção Científica
+**Projeto:** Credenciamento Docente PPGE

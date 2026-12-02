@@ -1,14 +1,11 @@
-# Avaliação de produção científica - Departamento de Estatística
-# Precisa na mesma pasta: scimago_sql.duckdb e lattes_scraper.py
-# Pacotes: shiny, DBI, duckdb, RSQLite, DT, sodium
+# Avaliação da produção científica - Departamento de Estatística
+# Interface da aplicação (a lógica fica em server.R)
+# Pacotes: shiny, DT
+
 library(shiny)
-library(DBI)
-library(duckdb)
 library(DT)
-library(sodium)
 
-
-
+# CSS
 estilo <- "
   body {
   background: #F5F3F8;
@@ -82,12 +79,6 @@ estilo <- "
   color: #241638;
   }
   
-  .nav-pills > li.active > a,
-  .nav-pills > li.active > a:hover { 
-  background: #493366;
-  }
-  
-  .nav-pills > li > a,
   .nav-tabs > li > a {
     color: #493366; 
   }
@@ -126,6 +117,38 @@ estilo <- "
     color: #B9A6D9;
 }
 
+  .ref {
+  margin: 18px 0 8px 0;
+  padding: 14px 18px;
+  border-radius: 10px;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+  }
+
+  .ref-ok {
+  background: #E3F4E8;
+  color: #1E6B35;
+  border: 2px solid #3FA864;
+  }
+
+  .ref-nok {
+  background: #FBE7E7;
+  color: #8A1F1F;
+  border: 2px solid #D9534F;
+  }
+
+  .aviso {
+  font-size: 12px;
+  color: #82798F;
+  text-align: center;
+  }
+
+  .artigo-manual {
+  border-top: 1px solid #E8E1EF;
+  padding-top: 6px;
+  }
+
   .card {
   background-color: #FFFFFF;
   border-radius: 10px;
@@ -135,53 +158,114 @@ estilo <- "
 
 "
 
-numero <- function(titulo, valor) column(4, div(class = "num", div(class = "num-v", valor),
-                                                div(class = "num-t", titulo)))
+# Componentes
 
-# Tela de entrada / cadastro
-tela_acesso <- div(class = "acesso", div(class = "cartao",
-                                         h3("Produção Científica"), p("Acesso restrito ao Departamento de Estatística | UNICAMP"),
-                                         tabsetPanel(id = "acesso",
-                                                     tabPanel("Entrar", br(),
-                                                              textInput("l_email", "E-mail institucional"),
-                                                              passwordInput("l_senha", "Senha"),
-                                                              p("Esqueceu a senha ? Entre em contato com o responsável pelo sistema.",
-                                                                style = "font-size: 12px; color:#777;"),
-                                                              actionButton("entrar", "Entrar", class = "btn-primary")),
-                                                     tabPanel("Criar conta", br(),
-                                                              textInput("c_nome", "Nome completo"),
-                                                              textInput("c_email", "E-mail institucional (@dac.unicamp.br)"),
-                                                              passwordInput("c_senha", "Senha (mínimo 8 caracteres)"),
-                                                              passwordInput("c_senha2", "Confirmar senha"),
-                                                              actionButton("criar", "Criar conta", class = "btn-primary")))))
-
-# Tela principal (depois do login)
-tela_app <- function(u) {
-  avaliacao <- tabPanel("Avaliação", br(), fluidRow(
-    column(4, div(class = "cartao",
-                  h4("Dados da avaliação"),
-                  fileInput("arq", "Currículo Lattes (HTML salvo)", accept = ".html",
-                            buttonLabel = "Escolher", placeholder = "nenhum arquivo"),
-                  dateInput("data", "Data da solicitação", value = Sys.Date(), format = "dd/mm/yyyy"),
-                  checkboxInput("parent", "Parentalidade (+24 meses)"),
-                  numericInput("dias", "Dias de licença médica", 0, min = 0),
-                  checkboxInput("pcd", "PcD - docente ou familiar (+12 meses)"),
-                  actionButton("ir", "Calcular pontuação", icon = icon("search"), class = "btn-primary"))),
-    column(8, div(class = "cartao", h4("Resultado"), uiOutput("resumo"), DTOutput("tabela")))))
-  abas <- list(avaliacao)
-  if (u$admin) abas <- c(abas, list(tabPanel("Usuários", br(), div(class = "cartao",
-                                                                   h4("Contas cadastradas"), DTOutput("tab_usr"), br(),
-                                                                   actionButton("remover", "Remover selecionado", class = "btn-primary")))))
-  tagList(
-    div(class = "topo",
-        div(h2("Produção Científica"), p("Avaliação da produção científica · Departamento de Estatística | UNICAMP")),
-        div(class = "quem", icon("user"), u$nome, " · ", actionLink("sair", "sair", style = "color:#D6CBEA"))),
-    do.call(tabsetPanel, c(list(id = "abas", type = "pills"), abas)))
+# Caixa com um número em destaque (usada no resultado)
+numero <- function(titulo, valor) {
+  column(4,
+    div(class = "num",
+      div(class = "num-v", valor),
+      div(class = "num-t", titulo)
+    )
+  )
 }
 
-ui <- fluidPage(
-  tags$head(
-    tags$style(HTML(estilo))
-    ),
-  uiOutput("pagina")
+# Tela de acesso: login ou criar conta
+aba_entrar <- tabPanel("Entrar", br(),
+  textInput("l_email", "E-mail institucional"),
+  passwordInput("l_senha", "Senha"),
+  p("Esqueceu a senha? Entre em contato com o responsável pelo sistema.",
+    style = "font-size: 12px; color: #777;"),
+  actionButton("entrar", "Entrar", class = "btn-primary")
+)
+
+aba_criar_conta <- tabPanel("Criar conta", br(),
+  textInput("c_nome", "Nome completo"),
+  textInput("c_email", "E-mail institucional (@dac.unicamp.br)"),
+  passwordInput("c_senha", "Senha (mínimo 8 caracteres)"),
+  passwordInput("c_senha2", "Confirmar senha"),
+  actionButton("criar", "Criar conta", class = "btn-primary")
+)
+
+tela_acesso <- div(class = "acesso",
+  div(class = "cartao",
+    h3("Credenciamento Docente"),
+    p("Acesso restrito ao Departamento de Estatística | UNICAMP"),
+    tabsetPanel(id = "acesso", aba_entrar, aba_criar_conta)
   )
+)
+
+
+# Tela principal (depois do login)
+
+# Formulário de um artigo informado manualmente (max 4 artigos)
+artigo_manual <- function(i) {
+  div(class = "artigo-manual",
+    h5(paste("Artigo", i)),
+    textInput(paste0("m_tit", i), "Título"),
+    textInput(paste0("m_per", i), "Periódico"),
+    fluidRow(
+      column(7, textInput(paste0("m_issn", i), "ISSN", placeholder = "0000-0000")),
+      column(5, numericInput(paste0("m_ano", i), "Ano", NA, min = 1900, step = 1))
+    )
+  )
+}
+
+# Coluna da esquerda: dados de entrada
+painel_dados <- div(class = "cartao",
+  h4("Dados da avaliação"),
+
+  radioButtons("fonte", "Origem dos artigos",
+               c("Currículo Lattes" = "lattes", "Informar 4 artigos" = "manual")),
+
+  conditionalPanel("input.fonte == 'lattes'",
+    fileInput("arq", "Currículo Lattes (HTML salvo ou XML)",
+              accept = c(".html", ".htm", ".xml"),
+              buttonLabel = "Escolher", placeholder = "nenhum arquivo")
+  ),
+
+  conditionalPanel("input.fonte == 'manual'",
+    lapply(1:4, artigo_manual)
+  ),
+
+  dateInput("data", "Data da solicitação", value = Sys.Date(), format = "dd/mm/yyyy"),
+  numericInput("parent", "Licenças de parentalidade (+24 meses cada)", 0, min = 0, step = 1),
+  numericInput("dias", "Dias de licença médica", 0, min = 0),
+  checkboxInput("pcd", "PcD - docente ou familiar (+24 meses)"),
+
+  actionButton("ir", "Calcular pontuação", icon = icon("search"), class = "btn-primary")
+)
+
+# Coluna da direita: resultado
+painel_resultado <- div(class = "cartao",
+  h4("Resultado"),
+  uiOutput("resumo"),
+  DTOutput("tabela")
+)
+
+tela_app <- function(u) {
+
+  tagList(
+    div(class = "topo",
+      div(
+        h2("Credenciamento Docente PPGE"),
+        p("Avaliação da produção científica · Departamento de Estatística | UNICAMP")
+      ),
+      div(class = "quem",
+        icon("user"), u$nome, " · ",
+        actionLink("sair", "sair", style = "color: #D6CBEA")
+      )
+    ),
+    fluidRow(
+      column(4, painel_dados),
+      column(8, painel_resultado)
+    )
+  )
+}
+
+# Página
+
+ui <- fluidPage(
+  tags$head(tags$style(HTML(estilo))),
+  uiOutput("pagina")
+)
