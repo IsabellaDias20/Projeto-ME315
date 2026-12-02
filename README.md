@@ -1,5 +1,7 @@
 # Projeto-ME315
 Sistema de avaliação da produção científica — Departamento de Estatística UNICAMP
+
+## Informações acadêmicas
 Integrantes: Noemi Leone (RA:253905)
              Isabella Dias (RA:266906)
              Rafael Padovani (RA:194533)
@@ -65,7 +67,21 @@ Projeto-ME315/
     ├── PERCENTIL ENTREGAR SQL.qmd
     └── prj_final.qmd
 ```
- 
+
+##  Organização dos arquivos
+
+| Arquivo | Descrição |
+|---|---|
+| `prj_final_simplificado.qmd` | Obtenção e filtragem da base de dados SJR. |
+| `REGRAS_PERCENTIL_SQL_ME315.qmd` | Tratamento dos dados, cálculo dos percentis e aplicação das regras dos artigos X e Y. |
+| `project.Rproj` | Organização do projeto no RStudio. |
+| `lattes_scraper.py` | Extração das informações dos artigos publicados a partir do currículo Lattes em HTML. |
+| `ui.R` | Construção da interface da aplicação Shiny. |
+| `server.R` | Funcionamento da aplicação, integração dos dados e cálculo da pontuação. |
+| `renv.lock` | Registro dos pacotes e versões utilizados no R. |
+| `requirements.txt` | Dependências utilizadas no código Python. |
+
+Os arquivos referentes à obtenção e ao tratamento da base de dados estão disponíveis na pasta `ENTREGA FINAL`.
 ## Observações
 
 - A análise depende das informações disponíveis no currículo Lattes enviado.
@@ -74,7 +90,11 @@ Projeto-ME315/
 
 ---
 
-## Informações acadêmicas
+
+
+Universidade Estadual de Campinas — UNICAMP
+
+ME315 — Banco de Dados — 2026
 
 **Instituição:** Universidade Estadual de Campinas (UNICAMP)  
 **Disciplina:** ME315  
