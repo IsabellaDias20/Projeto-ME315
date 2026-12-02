@@ -48,8 +48,8 @@ A aplicação está disponível em:
 | R | Processamento e análise dos dados |
 | Shiny | Desenvolvimento da interface web |
 | SQLite | Armazenamento e consulta de dados |
-| xml2 (R) | Leitura do currículo Lattes (HTML ou XML) |
-| Python | Extrator alternativo do Lattes em HTML (`lattes_scraper.py`, uso opcional) |
+| xml2 (R) | Leitura do currículo Lattes (XML) |
+| Python | Extrator alternativo do Lattes em HTML |
 | SJR | Fonte dos dados bibliométricos |
 
 ## Estrutura do repositório
@@ -76,7 +76,7 @@ Projeto-ME315/
 |---|---|
 | `regras_percentil.qmd` | Download da base SJR, filtragem pela janela de análise declarada, cálculo dos percentis e geração do `sjr_app_estudo.sqlite`. |
 | `project.Rproj` | Organização do projeto no RStudio. |
-| `lattes_scraper.py` | Extrator alternativo em Python (opcional); a aplicação lê o HTML diretamente em R. |
+| `lattes_scraper.py` | Leitura do HTML em python. |
 | `ui.R` | Construção da interface da aplicação Shiny. |
 | `server.R` | Funcionamento da aplicação, integração dos dados e cálculo da pontuação. |
 | `renv.lock` | Registro dos pacotes e versões utilizados no R. |
