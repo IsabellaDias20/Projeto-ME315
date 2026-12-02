@@ -1,0 +1,26 @@
+---
+title: " Base de dados SJR"
+format: html
+---
+
+## Base de dados
+
+```{r}
+url <- "https://raw.githubusercontent.com/ikashnitsky/sjrdata/master/data/sjr_journals.rda"
+
+if (!file.exists("sjr_journals.rda")) {
+  download.file(url, destfile = "sjr_journals.rda", mode = "wb")
+}
+
+load("sjr_journals.rda")
+```
+
+## Período disponível
+
+```{r}
+sjr_journals <- subset(sjr_journals, year >= 2018 & year <= 2025)
+
+range(sjr_journals$year, na.rm = TRUE)
+```
+
+A seleção dos periódicos e o cálculo dos percentis são realizados no arquivo `REGRAS_PERCENTIL_SQL_ME315.qmd`, utilizando SQLite.
