@@ -2,11 +2,13 @@
 Sistema de avaliação da produção científica — Departamento de Estatística UNICAMP
 
 ## Informações acadêmicas
-Integrantes: Noemi Leone (RA:253905)
-             Isabella Dias (RA:266906)
-             Rafael Padovani (RA:194533)
-             Fernanda Di Vincezo (RA:280867)
-             Geovana Barros(RA:175367)
+Integrantes: 
+- Noemi Leone (RA:253905)
+- Isabella Dias (RA:266906)
+- Rafael Padovani (RA:194533)
+- Fernanda Di Vincezo (RA:280867)
+- Geovana Barros(RA:175367)
+  
 ## Sobre o projeto
 
 Este projeto foi desenvolvido como parte da disciplina ME315, na Universidade Estadual de Campinas (UNICAMP).
