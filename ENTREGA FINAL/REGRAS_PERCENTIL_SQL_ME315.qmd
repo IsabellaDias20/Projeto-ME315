@@ -65,6 +65,7 @@ base <- sjr_journals[sjr_journals$YEAR %in% anos &
                      c("SOURCEID", "TITLE", "YEAR", "TYPE", "ISSN", "CATEGORIES", "SJR")]
 
 # Conversão de texto para número, sem alterar a escala do SJR.
+
 base$SJR <- as.numeric(sub(",", ".", as.character(base$SJR), fixed = TRUE))
 dbWriteTable(con, "SJR_JOURNALS", as.data.frame(base), temporary = TRUE, overwrite = TRUE)
 rm(base, sjr_journals)
@@ -86,10 +87,6 @@ ORDER BY YEAR
 ```
 
 ## 3. Separação das categorias e ISSNs
-
-A base possui categorias e ISSNs separados por delimitadores. Como o SQLite
-não possui `STRING_SPLIT`, o R apenas separa esses textos em linhas.
-Os filtros, agrupamentos e cálculos continuam em SQL.
 
 ```{r}
 revistas <- dbGetQuery(con, "SELECT * FROM V_BASE")
@@ -179,7 +176,6 @@ AND SUBSTR(ISSN, 8, 1) GLOB '[0-9X]'
 ```
 
 ## 4. Percentis e pontuação (Artigo X)
-
 
 ```{sql connection=con}
 CREATE TEMP VIEW TOTAL_CATEGORIA AS
