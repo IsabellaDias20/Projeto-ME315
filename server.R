@@ -18,7 +18,7 @@ dbExecute(usr, "
     criado_em TEXT NOT NULL
   )
 ")
-con <- dbConnect(RSQLite::SQLite(), "credenciamento.sqlite")
+con <- dbConnect(SQLite(), "sjr_app_estudo.sqlite")
 
 onStop(function() {
   dbDisconnect(usr)
@@ -84,25 +84,24 @@ pi_no_periodo <- function(con, issn, ano_inicio, ano_fim) {
   dbGetQuery(con, "
     SELECT
       P.SOURCEID,
-      E.TITLE,
+      E.TITULO,
       MAX(P.PERCENTIL) AS P_I,
-      CASE WHEN MAX(P.PERCENTIL) >= 0.25 THEN 1 ELSE 0 END AS CONTA,
+      CASE WHEN MAX(P.PERCENTIL) >= 0.25
+           THEN 1 ELSE 0 END AS CONTA,
       CASE WHEN MAX(P.PERCENTIL) >= 0.25
            THEN MAX(P.PERCENTIL) ELSE 0 END AS P_I_COMPUTADO
-    FROM PERIODICO_CATEGORIA_ANO P
-    INNER JOIN PERIODICO_ISSN I
+    FROM percentil_periodico_ano P
+    INNER JOIN periodico_issn I
       ON P.SOURCEID = I.SOURCEID
-      AND P.YEAR = I.YEAR
-    INNER JOIN PERIODICOS E
+    INNER JOIN periodico E
       ON P.SOURCEID = E.SOURCEID
     WHERE I.ISSN = ?
       AND P.YEAR BETWEEN ? AND ?
       AND P.PERCENTIL IS NOT NULL
-    GROUP BY P.SOURCEID, E.TITLE
+    GROUP BY P.SOURCEID, E.TITULO
   ",
   params = list(issn, as.integer(ano_inicio), as.integer(ano_fim)))
 }
-
 # Criação da interface pessoa 5
 
 
