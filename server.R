@@ -29,9 +29,9 @@ onStop(function() {
   dbDisconnect(con)
 })
 
-# Verifica se o e-mail é institucional
+# Verifica se o e-mail tem um formato válido (nome@dominio.ext)
 email_ok <- function(x) {
-  grepl("^[A-Za-z0-9._%+-]+@dac.unicamp\\.br$", x)
+  grepl("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", x)
 }
 
 
@@ -136,11 +136,12 @@ ler_lattes_xml <- function(arquivo) {
 }
 
 
-# Período de análise
+# Período de análise (Artigo Y do case)
 #    48 meses padrão
-#    + 24 meses por licença parental (cumulativo)
+#    + os dias de licença médica (descontados primeiro)
+#    + 24 meses por licença parental, até 3 licenças (máximo de +72 meses)
 #    + 24 meses se PcD (docente ou familiar)
-#    + os dias de licença médica.
+#    As extensões se acumulam.
 #    A avaliação termina no ano anterior à data da solicitação.
 
 periodo_analise <- function(con, data_solicitacao, parentalidade,
@@ -148,15 +149,23 @@ periodo_analise <- function(con, data_solicitacao, parentalidade,
 
   data <- as.Date(data_solicitacao)
 
+  if (as.integer(parentalidade) > 3) {
+    stop("São consideradas no máximo 3 licenças de parentalidade.", call. = FALSE)
+  }
+
   ext_parental <- 24 * as.integer(parentalidade)
   ext_pcd      <- ifelse(as.integer(docencia_pcd) == 1, 24, 0)
   meses        <- 48 + ext_parental + ext_pcd
 
   ano <- as.integer(format(data, "%Y"))
-  mes <- as.integer(format(data, "%m"))
-  dia <- as.integer(format(data, "%d"))
 
-  alvo    <- ano * 12 + mes - 1 - meses
+  # Primeiro desconta os dias de licença médica, depois os meses
+  base <- data - as.integer(dias_licenca_medica)
+  ano_base <- as.integer(format(base, "%Y"))
+  mes <- as.integer(format(base, "%m"))
+  dia <- as.integer(format(base, "%d"))
+
+  alvo    <- ano_base * 12 + mes - 1 - meses
   ano_ini <- alvo %/% 12
   mes_ini <- alvo %% 12 + 1
 
@@ -165,8 +174,7 @@ periodo_analise <- function(con, data_solicitacao, parentalidade,
   proximo_mes <- seq(inicio_mes, by = "month", length.out = 2)[2]
   dia <- min(dia, as.integer(proximo_mes - inicio_mes))
 
-  data_inicio <- as.Date(sprintf("%04d-%02d-%02d", ano_ini, mes_ini, dia)) -
-    as.integer(dias_licenca_medica)
+  data_inicio <- as.Date(sprintf("%04d-%02d-%02d", ano_ini, mes_ini, dia))
 
   periodo <- data.frame(
     DATA_SOLICITACAO    = data,
@@ -220,7 +228,7 @@ pontuar_artigos <- function(con, art) {
       FROM ISSN_LIMPO
     ),
 
-    -- Maior percentil do periódico nos anos da janela
+    -- Maior percentil do periódico nos 4 anos anteriores à solicitação
     PI AS (
       SELECT A.ID,
              MAX(P.PERCENTIL) AS P_I
@@ -230,7 +238,7 @@ pontuar_artigos <- function(con, art) {
               ON I.ISSN = A.ISSN_PADRAO
       INNER JOIN percentil_periodico_ano P
               ON P.SOURCEID = I.SOURCEID
-             AND P.YEAR BETWEEN W.ANO_INICIO AND W.ANO_FIM
+             AND P.YEAR BETWEEN W.ANO_FIM - 3 AND W.ANO_FIM
       GROUP BY A.ID
     ),
 
@@ -272,10 +280,10 @@ pontuar_artigos <- function(con, art) {
                 ELSE 'Não atingiu a pontuação'
            END AS SITUACAO,
 
-           -- Verifica se a base SJR cobre todos os anos da janela
+           -- Verifica se a base SJR tem os 4 anos usados no percentil
            B.BASE_ANO_INICIO,
            B.BASE_ANO_FIM,
-           CASE WHEN W.ANO_INICIO >= B.BASE_ANO_INICIO AND W.ANO_FIM <= B.BASE_ANO_FIM
+           CASE WHEN W.ANO_FIM - 3 >= B.BASE_ANO_INICIO AND W.ANO_FIM <= B.BASE_ANO_FIM
                 THEN 1 ELSE 0
            END AS JANELA_COBERTA
 
@@ -364,7 +372,7 @@ server <- function(input, output, session) {
                                  params = list(email))) > 0
 
     erro <- if (nome == "")                       "Informe seu nome."
-      else if (!email_ok(email))                  "Use seu e-mail institucional (@dac.unicamp.br)."
+      else if (!email_ok(email))                  "Informe um e-mail válido."
       else if (nchar(senha) < 8)                  "A senha precisa ter pelo menos 8 caracteres."
       else if (senha != input$c_senha2)           "As senhas não coincidem."
       else if (ja_existe)                         "Este e-mail já está cadastrado."
@@ -394,6 +402,11 @@ server <- function(input, output, session) {
     }
 
     num0 <- function(x) if (is.null(x) || is.na(x)) 0L else as.integer(x)
+
+    if (num0(input$parent) < 0 || num0(input$dias) < 0) {
+      showNotification("Licenças e dias de licença médica não podem ser negativos.", type = "error")
+      return(NULL)
+    }
 
     withProgress(message = "Calculando pontuação...", value = 0, {
       tryCatch({
@@ -447,7 +460,8 @@ server <- function(input, output, session) {
         " dias de licença médica = ", per$JANELA_DIAS, " dias · início em ",
         format(per$DATA_INICIO_ANALISE, "%d/%m/%Y")),
 
-      p("Anos considerados: ", per$ANO_INICIO, " a ", per$ANO_FIM,
+      p("Artigos publicados de ", per$ANO_INICIO, " a ", per$ANO_FIM,
+        " · percentil SJR de ", per$ANO_FIM - 3, " a ", per$ANO_FIM,
         " · artigos lidos: ", r$n_lidos, " · no período: ", t$N_PERIODO),
 
       fluidRow(
@@ -463,7 +477,8 @@ server <- function(input, output, session) {
       if (t$JANELA_COBERTA == 0) {
         p(class = "aviso", style = "color:#8A1F1F;",
           "Atenção: a base SJR carregada cobre ", t$BASE_ANO_INICIO, " a ", t$BASE_ANO_FIM,
-          "; anos da janela fora desse intervalo não têm percentil.")
+          "; o percentil usa os anos ", per$ANO_FIM - 3, " a ", per$ANO_FIM,
+          ", e os anos fora da base ficam sem percentil.")
       },
 
       p(class = "aviso",

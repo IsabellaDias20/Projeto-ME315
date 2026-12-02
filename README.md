@@ -97,7 +97,7 @@ Os arquivos referentes à obtenção e ao tratamento da base de dados estão dis
 
 - **Contas de usuário não são permanentes no servidor.** O Posit Connect Cloud não guarda arquivos gravados enquanto a aplicação está rodando: quando o servidor reinicia (por inatividade ou nova publicação), o `usuarios.sqlite` volta à versão do repositório e as contas criadas no site são perdidas, sendo preciso criar a conta de novo. Rodando localmente, as contas ficam salvas normalmente. Para manter as contas no servidor seria necessário guardar os usuários em um banco externo (por exemplo, PostgreSQL).
 - A base SJR vai até 2025. Solicitações a partir de 2027 usariam anos de percentil ainda ausentes da base e a aplicação mostra um aviso nesse caso.
-- A análise depende das informações do currículo Lattes enviado; artigos sem ISSN ou com ISSN fora da base SJR ficam com percentil 0.
+- A análise depende das informações do currículo Lattes enviado, artigos sem ISSN ou com ISSN fora da base SJR ficam com percentil 0.
 - O resultado é uma simulação e não substitui a avaliação oficial.
 
 ---

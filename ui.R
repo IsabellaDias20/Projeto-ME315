@@ -104,19 +104,6 @@ estilo <- "
   letter-spacing: 1px;
   }
   
-  .vazio {
-    text-align: center;
-    color: #82798F;
-    padding: 60px 10px; 
-    font-size: 16px; 
-  }
-    
-  .vazio .fa {
-    font-size: 40px;
-    margin-bottom: 12px; 
-    color: #B9A6D9;
-}
-
   .ref {
   margin: 18px 0 8px 0;
   padding: 14px 18px;
@@ -149,13 +136,6 @@ estilo <- "
   padding-top: 6px;
   }
 
-  .card {
-  background-color: #FFFFFF;
-  border-radius: 10px;
-  padding: 20px;
-  border: 1px solid #E8E1EF;
-  }
-
 "
 
 # Componentes
@@ -172,7 +152,7 @@ numero <- function(titulo, valor) {
 
 # Tela de acesso: login ou criar conta
 aba_entrar <- tabPanel("Entrar", br(),
-  textInput("l_email", "E-mail institucional"),
+  textInput("l_email", "E-mail"),
   passwordInput("l_senha", "Senha"),
   p("Esqueceu a senha? Entre em contato com o responsável pelo sistema.",
     style = "font-size: 12px; color: #777;"),
@@ -181,7 +161,7 @@ aba_entrar <- tabPanel("Entrar", br(),
 
 aba_criar_conta <- tabPanel("Criar conta", br(),
   textInput("c_nome", "Nome completo"),
-  textInput("c_email", "E-mail institucional (@dac.unicamp.br)"),
+  textInput("c_email", "E-mail"),
   passwordInput("c_senha", "Senha (mínimo 8 caracteres)"),
   passwordInput("c_senha2", "Confirmar senha"),
   actionButton("criar", "Criar conta", class = "btn-primary")
@@ -190,7 +170,7 @@ aba_criar_conta <- tabPanel("Criar conta", br(),
 tela_acesso <- div(class = "acesso",
   div(class = "cartao",
     h3("Credenciamento Docente"),
-    p("Acesso restrito ao Departamento de Estatística | UNICAMP"),
+    p("Simulação da pontuação para credenciamento no PPGE | Departamento de Estatística UNICAMP"),
     tabsetPanel(id = "acesso", aba_entrar, aba_criar_conta)
   )
 )
@@ -229,7 +209,7 @@ painel_dados <- div(class = "cartao",
   ),
 
   dateInput("data", "Data da solicitação", value = Sys.Date(), format = "dd/mm/yyyy"),
-  numericInput("parent", "Licenças de parentalidade (+24 meses cada)", 0, min = 0, step = 1),
+  numericInput("parent", "Licenças de parentalidade (+24 meses cada, até 3)", 0, min = 0, max = 3, step = 1),
   numericInput("dias", "Dias de licença médica", 0, min = 0),
   checkboxInput("pcd", "PcD - docente ou familiar (+24 meses)"),
 
@@ -263,9 +243,21 @@ tela_app <- function(u) {
   )
 }
 
+# Enter nos campos de login e de cadastro aciona o botão correspondente.
+# O "change" envia o texto digitado antes do clique, senão o servidor
+# pode receber o clique com o campo ainda desatualizado.
+enter_js <- "
+  $(document).on('keydown', '#l_email, #l_senha', function(e) {
+    if (e.key === 'Enter') { $(this).trigger('change'); $('#entrar').click(); }
+  });
+  $(document).on('keydown', '#c_nome, #c_email, #c_senha, #c_senha2', function(e) {
+    if (e.key === 'Enter') { $(this).trigger('change'); $('#criar').click(); }
+  });
+"
+
 # Página
 
 ui <- fluidPage(
-  tags$head(tags$style(HTML(estilo))),
+  tags$head(tags$style(HTML(estilo)), tags$script(HTML(enter_js))),
   uiOutput("pagina")
 )

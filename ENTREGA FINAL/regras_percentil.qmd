@@ -11,12 +11,13 @@ editor: source
 library(DBI)
 library(RSQLite)
 
-con <- dbConnect(SQLite(), "sjr.sqlite")
+# O banco é gravado na pasta da aplicação 
+con <- dbConnect(SQLite(), "../sjr.sqlite")
 ```
 
 ```{sql connection=con}
 CREATE TEMP TABLE PARAMETROS (
-  PARENTALIDADE INTEGER CHECK (PARENTALIDADE >= 0), -- nº de licenças parentais
+  PARENTALIDADE INTEGER CHECK (PARENTALIDADE BETWEEN 0 AND 3), -- nº de licenças parentais, maximo 3 (6 anos a mais)
   DIAS_MEDICA INTEGER CHECK (DIAS_MEDICA >= 0),
   PCD INTEGER CHECK (PCD IN (0,1))
 )
@@ -27,26 +28,26 @@ CREATE TEMP TABLE PARAMETROS (
 INSERT INTO PARAMETROS VALUES (0, 0, 0)
 ```
 
-Janela de 48 meses (2022–2025), acrescida de 24 meses por licença parental,
-24 meses para PcD e dos dias de licença médica. As exceções são cumulativas.
+Exemplo com solicitação em 01/01/2026: janela de 48 meses (2022–2025),
+acrescida dos dias de licença médica, de 24 meses por licença parental (até 3
+licenças, ou seja, até 6 anos a mais) e de 24 meses para PcD. As exceções são
+cumulativas. Na aplicação a mesma conta é feita a partir da data de solicitação
+informada.
 
-A janela total em dias é a soma dos dias dos meses (padrão + exceções) com os
-dias de licença médica; o início é a data final menos essa janela.
+O início da janela é obtido descontando primeiro os dias de licença médica da
+data de solicitação e depois os meses (padrão + exceções).
 
-```{sql connection=con}
-CREATE TEMP VIEW JANELA AS
-SELECT CAST(JULIANDAY('2026-01-01') -
-            JULIANDAY(DATE('2022-01-01',
-                           '-' || (24*PARENTALIDADE + 24*PCD) || ' months'))
-            AS INTEGER) + DIAS_MEDICA JANELA_DIAS
-FROM PARAMETROS
-```
+A janela define quais artigos entram na avaliação. O percentil de cada
+periódico é sempre o maior entre os 4 anos anteriores à solicitação
+(aqui, 2022 a 2025), mesmo quando a janela é estendida.
 
 ```{sql connection=con}
 CREATE TEMP VIEW DATAS AS
-SELECT DATE('2026-01-01', '-' || JANELA_DIAS || ' days') DATA_INICIO,
+SELECT DATE('2026-01-01',
+            '-' || DIAS_MEDICA || ' days',
+            '-' || (48 + 24*PARENTALIDADE + 24*PCD) || ' months') DATA_INICIO,
        '2025-12-31' DATA_FIM
-FROM JANELA
+FROM PARAMETROS
 ```
 
 ```{sql connection=con}
@@ -61,13 +62,10 @@ FROM DATAS
 SELECT * FROM PERIODO_AVALIACAO
 ```
 
-## 2. Base filtrada pela janela de análise
+## 2. Base SJR
 
-A base SJR é lida inteira (todos os anos disponíveis, sem limite fixo), mas só
-os anos da janela declarada em `PARAMETROS` (view `PERIODO_AVALIACAO`) seguem
-para o SQLite. Isso evita gravar, separar e ranquear anos que não serão usados.
-Para que a aplicação atenda janelas maiores (PcD, licenças), declare em
-`PARAMETROS` a maior janela que ela deve cobrir.
+Usamos todos os anos disponíveis na base SJR (1999 a 2025), já que a data de
+solicitação muda de pessoa para pessoa e é a aplicação que escolhe os anos.
 
 ```{r}
 url <- "https://raw.githubusercontent.com/ikashnitsky/sjrdata/master/data/sjr_journals.rda"
@@ -76,20 +74,11 @@ if (!file.exists("sjr_journals.rda")) {
 }
 load("sjr_journals.rda")
 names(sjr_journals) <- toupper(names(sjr_journals))
-periodo <- dbGetQuery(con, "SELECT ANO_INICIO, ANO_FIM FROM PERIODO_AVALIACAO")
-anos <- periodo$ANO_INICIO:periodo$ANO_FIM
-faltam <- setdiff(anos, sjr_journals$YEAR)
-if (length(faltam)) {
-  stop("A janela solicitada inclui anos ausentes da base SJR (",
-       paste(faltam, collapse = ", "), "). Anos disponíveis: ",
-       min(sjr_journals$YEAR), " a ", max(sjr_journals$YEAR), ".")
-}
-base <- sjr_journals[sjr_journals$YEAR %in% anos &
-                     tolower(trimws(sjr_journals$TYPE)) == "journal",
+base <- sjr_journals[tolower(trimws(sjr_journals$TYPE)) == "journal",
                      c("SOURCEID", "TITLE", "YEAR", "TYPE", "ISSN", "CATEGORIES", "SJR")]
 rm(sjr_journals)
 
-# Conversão de texto para número, sem alterar a escala do SJR.
+# SJR vem como texto com vírgula decimal
 
 base$SJR <- as.numeric(sub(",", ".", as.character(base$SJR), fixed = TRUE))
 dbWriteTable(con, "SJR_JOURNALS", as.data.frame(base), temporary = TRUE, overwrite = TRUE)
@@ -209,9 +198,8 @@ FROM CATEGORIA_ANO
 GROUP BY CATEGORIA, YEAR
 ```
 
-A posição é calculada por `RANK()` para evitar uma contagem repetida para
-cada revista. É equivalente a 1 mais o número de revistas com SJR maior,
-inclusive nos empates.
+A posição de cada revista na categoria é dada por `RANK()`: revistas com o
+mesmo SJR ficam na mesma posição.
 
 ```{sql connection=con}
 CREATE TEMP VIEW POSICOES AS
@@ -252,12 +240,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_percentil ON percentil_periodico_ano(SOURC
 ```
 
 ```{sql connection=con}
+-- Maior percentil nos 4 anos anteriores à solicitação (2022 a 2025 no exemplo)
 CREATE TEMP VIEW PI_PERIODICO AS
 SELECT P.SOURCEID, E.TITULO, MAX(P.PERCENTIL) P_I,
        CASE WHEN MAX(P.PERCENTIL) >= 0.25
             THEN MAX(P.PERCENTIL) ELSE 0 END P_I_COMPUTADO
-FROM percentil_periodico_ano P INNER JOIN periodico E
-ON P.SOURCEID = E.SOURCEID
+FROM percentil_periodico_ano P
+INNER JOIN periodico E ON P.SOURCEID = E.SOURCEID
+CROSS JOIN PERIODO_AVALIACAO W
+WHERE P.YEAR BETWEEN W.ANO_FIM - 3 AND W.ANO_FIM
 GROUP BY P.SOURCEID, E.TITULO
 ```
 
